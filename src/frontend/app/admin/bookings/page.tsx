@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth";
 import {
@@ -14,6 +17,7 @@ const FILTERS = ["all", "pending", "approved", "rejected"];
 
 export default function AdminBookingsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [rows, setRows] = useState<Booking[]>([]);
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
@@ -23,14 +27,14 @@ export default function AdminBookingsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     if (session.role !== "admin") {
-      window.location.href = "/projects";
+      router.replace("/projects");
       return;
     }
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   useEffect(() => {
     if (!session || session.role !== "admin") return;
@@ -46,7 +50,9 @@ export default function AdminBookingsPage() {
     setNotice("");
     try {
       const updated = await decideBooking(session.token, id, action);
-      setRows((prev) => prev.map((b) => (b.id === id ? updated : b)));
+      setRows((prev) => prev
+        .map((b) => (b.id === id ? updated : b))
+        .filter((b) => filter === "all" || b.status === filter));
       setNotice(
         action === "approve"
           ? `Booking #${id} approved — plot ${updated.plot_details?.plot_number} marked sold and commission created.`
@@ -100,11 +106,11 @@ export default function AdminBookingsPage() {
             <tbody>
               {rows.map((b) => (
                 <tr key={b.id}>
-                  <td>{b.id}</td>
+                  <td><Link className="table-link" href={`/bookings/${b.id}`}>BK-{String(b.id).padStart(5, "0")}</Link></td>
                   <td>{b.broker_name}</td>
                   <td>{b.customer_name}</td>
                   <td>
-                    <strong>{b.plot_details?.plot_number}</strong>
+                    <Link className="table-link" href={`/bookings/${b.id}`}>{b.plot_details?.plot_number}</Link>
                     <div className="muted">{b.plot_details?.size_sq_yds} sq yd</div>
                   </td>
                   <td>{formatMoney(b.token_amount)}</td>
@@ -114,8 +120,9 @@ export default function AdminBookingsPage() {
                   </td>
                   <td>{formatDate(b.created_at)}</td>
                   <td>
+                    <Link className="subtle-link" href={`/bookings/${b.id}`}>Journey ↗</Link>
                     {b.status === "pending" ? (
-                      <div style={{ display: "flex", gap: 6 }}>
+                      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                         <button
                           className="btn success small"
                           disabled={busyId === b.id}

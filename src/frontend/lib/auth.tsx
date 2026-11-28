@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -21,7 +20,7 @@ type AuthContextValue = {
   session: Session | null;
   loading: boolean;
   requestCode: (email: string) => Promise<{ devCode?: string }>;
-  login: (email: string, code: string) => Promise<void>;
+  login: (email: string, code: string) => Promise<Role>;
   logout: () => void;
 };
 
@@ -96,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next: Session = { token: res.token, role: res.role, broker: res.broker };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     window.dispatchEvent(new Event("inventoryone-session"));
+    return res.role;
   }, []);
 
   const logout = useCallback(() => {

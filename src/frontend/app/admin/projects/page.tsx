@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth";
 import {
@@ -30,6 +32,7 @@ const EMPTY_PLOT: PlotInput = {
 
 export default function AdminProjectsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [selected, setSelected] = useState<Project | null>(null);
   const [plots, setPlots] = useState<PlotInput[]>([]);
@@ -41,33 +44,44 @@ export default function AdminProjectsPage() {
   const [np, setNp] = useState({ name: "", code: "", location: "", status: "active", description: "" });
   // new plot form
   const [plot, setPlot] = useState<PlotInput>({ ...EMPTY_PLOT });
+  const [editing, setEditing] = useState(false);
+  const [projectDraft, setProjectDraft] = useState({ name: "", code: "", location: "", status: "active", description: "" });
+
+  function selectProject(project: Project | null) {
+    setSelected(project);
+    setEditing(false);
+    if (project) setProjectDraft({ name: project.name, code: project.code, location: project.location, status: project.status, description: project.description });
+  }
 
   async function loadProjects() {
     if (!session) return;
     const data = await fetchAdminProjects(session.token).catch(() => []);
     setProjects(data);
-    if (data.length && !selected) setSelected(data[0]);
+    if (data.length && !selected) selectProject(data[0]);
   }
 
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     if (session.role !== "admin") {
-      window.location.href = "/projects";
+      router.replace("/projects");
       return;
     }
     fetchAdminProjects(session.token)
       .then((data) => {
         setProjects(data);
-        setSelected((prev) => prev ?? data[0] ?? null);
+        if (data[0]) {
+          setSelected((prev) => prev ?? data[0]);
+          setProjectDraft({ name: data[0].name, code: data[0].code, location: data[0].location, status: data[0].status, description: data[0].description });
+        }
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : "Could not load projects.")
       );
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   useEffect(() => {
     if (!session || !selected) return;
@@ -75,6 +89,24 @@ export default function AdminProjectsPage() {
       .then(setPlots)
       .catch(() => undefined);
   }, [session, selected]);
+
+  async function saveProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!session || !selected) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await updateProject(session.token, selected.id, projectDraft);
+      setProjects((prev) => prev.map((item) => item.id === updated.id ? updated : item));
+      setSelected(updated);
+      setEditing(false);
+      setNotice(`Project "${updated.name}" updated.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the project.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submitProject(e: React.FormEvent) {
     e.preventDefault();
@@ -86,7 +118,7 @@ export default function AdminProjectsPage() {
       const created = await createProject(session.token, np);
       setNp({ name: "", code: "", location: "", status: "active", description: "" });
       await loadProjects();
-      setSelected(created);
+      selectProject(created);
       setNotice(`Project "${created.name}" created and brokers notified.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the project.");
@@ -141,7 +173,7 @@ export default function AdminProjectsPage() {
       await deleteProject(session.token, id);
       const data = await fetchAdminProjects(session.token);
       setProjects(data);
-      setSelected(data[0] ?? null);
+      selectProject(data[0] ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete the project.");
     }
@@ -214,7 +246,7 @@ export default function AdminProjectsPage() {
                 {projects.map((p) => (
                   <tr
                     key={p.id}
-                    onClick={() => setSelected(p)}
+                    onClick={() => selectProject(p)}
                     style={{
                       cursor: "pointer",
                       background: selected?.id === p.id ? "#eef6f5" : undefined,
@@ -249,6 +281,22 @@ export default function AdminProjectsPage() {
 
           {selected && (
             <>
+              <div className="section-heading">
+                <h2 className="section-title">Project details</h2>
+                <button className="btn secondary small" type="button" onClick={() => setEditing((value) => !value)}>{editing ? "Cancel" : "Edit project"}</button>
+              </div>
+              {editing && <form className="card" onSubmit={saveProject} style={{ marginBottom: 16 }}>
+                <div className="row">
+                  <div className="field"><label htmlFor="edit-name">Name</label><input id="edit-name" required value={projectDraft.name} onChange={(e) => setProjectDraft({ ...projectDraft, name: e.target.value })} /></div>
+                  <div className="field"><label htmlFor="edit-code">Code</label><input id="edit-code" required value={projectDraft.code} onChange={(e) => setProjectDraft({ ...projectDraft, code: e.target.value.toUpperCase() })} /></div>
+                </div>
+                <div className="row">
+                  <div className="field"><label htmlFor="edit-location">Location</label><input id="edit-location" value={projectDraft.location} onChange={(e) => setProjectDraft({ ...projectDraft, location: e.target.value })} /></div>
+                  <div className="field"><label htmlFor="edit-status">Status</label><select id="edit-status" value={projectDraft.status} onChange={(e) => setProjectDraft({ ...projectDraft, status: e.target.value })}><option value="active">Active</option><option value="upcoming">Upcoming</option><option value="closed">Closed</option></select></div>
+                </div>
+                <div className="field"><label htmlFor="edit-description">Description</label><textarea id="edit-description" rows={2} value={projectDraft.description} onChange={(e) => setProjectDraft({ ...projectDraft, description: e.target.value })} /></div>
+                <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
+              </form>}
               <h2 className="section-title">
                 Plot inventory — {selected.name} ({plots.length})
               </h2>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth";
 import {
@@ -17,6 +19,7 @@ const STATUS_CLASS: Record<string, string> = {
 
 export default function AdminTicketsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
@@ -26,14 +29,14 @@ export default function AdminTicketsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     if (session.role !== "admin") {
-      window.location.href = "/projects";
+      router.replace("/projects");
       return;
     }
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   useEffect(() => {
     if (!session || session.role !== "admin") return;

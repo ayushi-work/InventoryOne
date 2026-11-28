@@ -1,11 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { fetchCommissions, formatDate, formatMoney, type Commission } from "../../lib/api";
 
 export default function CommissionsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [rows, setRows] = useState<Commission[]>([]);
   const [error, setError] = useState("");
   const [state, setState] = useState<"loading" | "ready">("loading");
@@ -13,7 +16,7 @@ export default function CommissionsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchCommissions(session.token)
@@ -24,7 +27,7 @@ export default function CommissionsPage() {
       .catch((err) =>
         setError(err instanceof Error ? err.message : "Failed to load commissions.")
       );
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   if (state === "loading") return <div className="loading">Loading commissions…</div>;
 

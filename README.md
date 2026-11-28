@@ -160,7 +160,17 @@ Next.js frontend.
 | Company Administrator  | `admin@inventoryone.local`| Sign in with OTP; Django Admin password `admin123` |
 
 In development the OTP is returned directly by `POST /api/auth/request-otp/` because e-mail
-delivery is stubbed. Set `OTP_DEBUG_MODE = False` in `src/backend/.env` for production.
+delivery is shown as a demo code. For deployed sign-in, set `OTP_DEBUG_MODE=False` and
+configure `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
+`EMAIL_USE_TLS`, and `DEFAULT_FROM_EMAIL` in `src/backend/.env`. The API then sends
+the one-time code by email.
+
+### Presentation walkthrough
+
+1. Sign in as `broker@example.com`. Use the demo code shown on the sign-in screen.
+2. Open a project, select an available plot, choose an existing customer, and submit a booking request. The plot moves to **On hold**.
+3. Sign out and sign in as `admin@inventoryone.local`. Open **Bookings** from the overview and approve the request. The plot moves to **Sold** and a commission is created.
+4. Open the booking’s **Journey** page to show the plot, decision, commission calculation, and demand letter together. Mark the commission as released there or in **Commissions**. Sign back in as the broker to see the completed journey.
 
 ## 4. Tests
 

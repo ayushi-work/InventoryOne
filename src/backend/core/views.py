@@ -5,7 +5,10 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Count, Q
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.http import FileResponse, HttpResponse
+from django.core.validators import validate_email
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.authtoken.models import Token
@@ -114,6 +117,11 @@ def request_otp(request):
     email = (request.data.get('email') or '').strip().lower()
     if not email:
         return Response({'detail': 'Email is required.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        validate_email(email)
+    except ValidationError:
+        return Response({'detail': 'Enter a valid email address.'},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     user, created = User.objects.get_or_create(
         username=email,
@@ -129,8 +137,20 @@ def request_otp(request):
         'broker_id': broker.id,
     }
     if settings.OTP_DEBUG_MODE:
-        # Mail delivery is stubbed in development; surface the code.
         payload['dev_code'] = otp.code
+    else:
+        try:
+            send_mail(
+                'Your InventoryOne sign-in code',
+                f'Your sign-in code is {otp.code}. It expires in {settings.OTP_TTL_MINUTES} minutes.',
+                settings.DEFAULT_FROM_EMAIL,
+                [email],
+                fail_silently=False,
+            )
+        except Exception:
+            otp.delete()
+            return Response({'detail': 'Could not send the sign-in code. Please try again.'},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response(payload, status=status.HTTP_200_OK)
 
 
@@ -248,6 +268,9 @@ def bookings(request):
 
     serializer = BookingSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    if serializer.validated_data['customer'].broker_id != broker.id:
+        return Response({'detail': 'Select a customer from your own account.'},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     try:
         with transaction.atomic():
@@ -275,6 +298,40 @@ def bookings(request):
     audit.log_action(request.user, 'booking.created', 'Booking', booking.id,
                      plot=plot.plot_number, token_amount=str(booking.token_amount))
     return Response(BookingSerializer(booking).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+def booking_journey(request, pk):
+    """One authorized view of a booking and its downstream artifacts."""
+    booking = Booking.objects.select_related(
+        'broker__user', 'customer', 'plot__project', 'commission'
+    ).filter(pk=pk).first()
+    if booking is None:
+        return Response({'detail': 'Booking not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if not request.user.is_staff and booking.broker_id != get_broker(request).id:
+        return Response({'detail': 'You do not have access to this booking.'},
+                        status=status.HTTP_403_FORBIDDEN)
+
+    commission = Commission.objects.filter(booking=booking).select_related(
+        'broker__user', 'booking__customer', 'booking__plot__project'
+    ).first()
+    files = Document.objects.filter(
+        booking=booking, kind=Document.DEMAND_LETTER
+    ).order_by('-created_at')
+    return Response({
+        'booking': BookingSerializer(booking).data,
+        'project': {
+            'id': booking.plot.project_id,
+            'name': booking.plot.project.name,
+            'code': booking.plot.project.code,
+            'location': booking.plot.project.location,
+        },
+        'customer': CustomerSerializer(booking.customer).data,
+        'commission': CommissionSerializer(commission).data if commission else None,
+        'documents': DocumentSerializer(
+            files, many=True, context={'request': request}
+        ).data,
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -356,7 +413,9 @@ def document_list(request):
     """List documents. Brokers see their own KYC files plus public downloads."""
     if request.user.is_authenticated:
         broker = get_broker(request)
-        qs = Document.objects.filter(broker=broker)
+        qs = Document.objects.filter(
+            Q(broker=broker) | Q(broker__isnull=True, kind__in=[Document.PRICE_LIST, Document.FORM])
+        ).distinct()
     else:
         qs = Document.objects.none()
 
@@ -393,7 +452,7 @@ def document_list(request):
         return Response(DocumentSerializer(doc, context={'request': request}).data,
                         status=status.HTTP_201_CREATED)
 
-    return Response(DocumentSerializer(qs, many=True).data)
+    return Response(DocumentSerializer(qs, many=True, context={'request': request}).data)
 
 
 @api_view(['DELETE'])
@@ -452,6 +511,9 @@ def generate_demand_letter(request, pk):
         'customer', 'plot', 'plot__project').filter(pk=pk).first()
     if booking is None:
         return Response({'detail': 'Booking not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if not request.user.is_staff and booking.broker_id != get_broker(request).id:
+        return Response({'detail': 'You do not have access to this booking.'},
+                        status=status.HTTP_403_FORBIDDEN)
     if booking.status != Booking.STATUS_APPROVED:
         return Response({'detail': 'Demand letters are only generated for approved bookings.'},
                         status=status.HTTP_400_BAD_REQUEST)

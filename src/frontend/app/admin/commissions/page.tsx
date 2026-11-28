@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth";
 import {
@@ -14,6 +17,7 @@ import {
 
 export default function AdminCommissionsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [approved, setApproved] = useState<Booking[]>([]);
   const [commissions, setCommissions] = useState<Commission[]>([]);
   const [error, setError] = useState("");
@@ -23,14 +27,14 @@ export default function AdminCommissionsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     if (session.role !== "admin") {
-      window.location.href = "/projects";
+      router.replace("/projects");
       return;
     }
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   useEffect(() => {
     if (!session || session.role !== "admin") return;
@@ -105,7 +109,7 @@ export default function AdminCommissionsPage() {
             <tbody>
               {approved.map((b) => (
                 <tr key={b.id}>
-                  <td>{b.id}</td>
+                  <td><Link className="table-link" href={`/bookings/${b.id}`}>BK-{String(b.id).padStart(5, "0")}</Link></td>
                   <td>{b.broker_name}</td>
                   <td>{b.customer_name}</td>
                   <td>{b.plot_details?.plot_number}</td>
@@ -141,7 +145,7 @@ export default function AdminCommissionsPage() {
               {commissions.map((c) => (
                 <tr key={c.id}>
                   <td>
-                    <strong>{c.plot_label}</strong>
+                    <Link className="table-link" href={`/bookings/${c.booking}`}>{c.plot_label}</Link>
                     <div className="muted">{c.project_name}</div>
                   </td>
                   <td>{c.broker_name}</td>

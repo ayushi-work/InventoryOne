@@ -21,6 +21,7 @@ urlpatterns = [
     # --- customers & bookings -------------------------------------------
     path('api/customers/', views.customers, name='customers'),
     path('api/bookings/', views.bookings, name='bookings'),
+    path('api/bookings/<int:pk>/journey/', views.booking_journey, name='booking_journey'),
 
     # --- earnings --------------------------------------------------------
     path('api/commissions/', views.commissions, name='commissions'),

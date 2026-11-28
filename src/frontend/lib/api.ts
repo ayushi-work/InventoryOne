@@ -93,10 +93,16 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
 
   if (!res.ok) {
-    const detail =
-      data && typeof data === "object" && "detail" in data
-        ? String((data as { detail: unknown }).detail)
-        : `Request failed (${res.status})`;
+    let detail = `Request failed (${res.status})`;
+    if (data && typeof data === "object") {
+      const fields = Object.entries(data as Record<string, unknown>);
+      if (fields.length) {
+        const [field, message] = fields[0];
+        detail = `${field === "detail" || field === "non_field_errors" ? "" : `${field}: `}${Array.isArray(message) ? message.join(", ") : String(message)}`;
+      }
+    } else if (typeof data === "string" && data) {
+      detail = data;
+    }
     throw new ApiError(detail, res.status);
   }
   return data as T;
@@ -162,6 +168,17 @@ export type Booking = {
 
 export const fetchBookings = (token: string) => api<Booking[]>("/api/bookings/", { token });
 
+export type BookingJourney = {
+  booking: Booking;
+  project: { id: number; name: string; code: string; location: string };
+  customer: Customer;
+  commission: Commission | null;
+  documents: Document[];
+};
+
+export const fetchBookingJourney = (token: string, id: number | string) =>
+  api<BookingJourney>(`/api/bookings/${id}/journey/`, { token });
+
 export const createBooking = (
   token: string,
   payload: { customer: number; plot: number; token_amount: number; payment_mode: string }
@@ -202,6 +219,7 @@ export type AdminStats = {
   rejected_bookings: number;
   commissions: number;
   unreleased_commissions: number;
+  open_tickets: number;
 };
 
 export const fetchAdminStats = (token: string) => api<AdminStats>("/api/admin/stats/", { token });
@@ -247,6 +265,23 @@ export const uploadKycDocument = (
 
 export const deleteDocument = (token: string, id: number) =>
   api<void>(`/api/documents/${id}/`, { method: "DELETE", token });
+
+export async function downloadDocument(token: string, document: Document): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/documents/${document.id}/download/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new ApiError("Could not download the document.", response.status);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = window.document.createElement("a");
+  link.href = url;
+  link.download = document.title.replace(/[\\/:*?"<>|]/g, "-") + (document.content_type === "application/pdf" && !document.title.toLowerCase().endsWith(".pdf") ? ".pdf" : "");
+  window.document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 
 export const generatePriceList = (token: string, projectId: number) =>
   api<Document>(`/api/projects/${projectId}/price-list/`, { method: "POST", token });
@@ -413,7 +448,8 @@ export const broadcastNotification = (
   });
 
 // ===== Formatting helpers =====
-export function formatMoney(value: number | string | null | undefined): string {  if (value === null || value === undefined || value === "") return "—";
+export function formatMoney(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "—";
   const n = typeof value === "string" ? parseFloat(value) : value;
   if (Number.isNaN(n)) return "—";
   return "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });

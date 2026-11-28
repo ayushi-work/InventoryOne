@@ -1,28 +1,31 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth";
 import { fetchAuditLog, formatDate, type AuditEntry } from "../../../lib/api";
 
 export default function AdminAuditPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     if (session.role !== "admin") {
-      window.location.href = "/projects";
+      router.replace("/projects");
       return;
     }
     fetchAuditLog(session.token)
       .then(setEntries)
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load the audit log."));
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   return (
     <main className="container">

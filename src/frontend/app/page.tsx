@@ -16,7 +16,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!loading && session) router.replace("/projects");
+    if (!loading && session) router.replace(session.role === "admin" ? "/admin" : "/projects");
   }, [loading, session, router]);
 
   async function handleRequestOtp(e: React.FormEvent) {
@@ -40,8 +40,8 @@ export default function LoginPage() {
     setError("");
     setBusy(true);
     try {
-      await login(email.trim(), code.trim());
-      router.replace("/projects");
+      const role = await login(email.trim(), code.trim());
+      router.replace(role === "admin" ? "/admin" : "/projects");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid OTP.");
     } finally {
@@ -51,9 +51,15 @@ export default function LoginPage() {
 
   return (
     <div className="login-wrap">
+      <div className="login-story">
+        <div className="login-story-brand">I<span>1</span> <b>InventoryOne.</b></div>
+        <div><span className="login-kicker">BROKER & COMPANY PORTAL</span><h2>Every plot.<br />One clear view.</h2><p>Manage inventory, bookings, and commissions in one connected workspace.</p></div>
+        <small>Built for decisions that move projects forward.</small>
+      </div>
       <div className="login-card">
-        <h1>InventoryOne</h1>
-        <p className="sub">Broker Web App · Sign in with OTP</p>
+        <div className="page-eyebrow">WELCOME BACK</div>
+        <h1>Sign in to your workspace</h1>
+        <p className="sub">Use your registered email to continue.</p>
 
         {error && <div className="error">{error}</div>}
 
@@ -74,15 +80,14 @@ export default function LoginPage() {
               {busy ? "Sending OTP…" : "Send OTP"}
             </button>
             <p className="muted" style={{ marginTop: 14 }}>
-              New brokers are registered automatically on the first OTP request.
+              New brokers can register with their email and complete KYC after sign in.
             </p>
           </form>
         ) : (
           <form onSubmit={handleVerify}>
             {devCode && (
               <div className="hint">
-                Development mode — your OTP is <strong>{devCode}</strong> (email delivery is
-                stubbed).
+                Demo code: <strong>{devCode}</strong>
               </div>
             )}
             <div className="field">
@@ -98,7 +103,7 @@ export default function LoginPage() {
               />
             </div>
             <button className="btn" type="submit" disabled={busy} style={{ width: "100%" }}>
-              {busy ? "Verifying…" : "Verify & Login"}
+              {busy ? "Verifying…" : "Continue"}
             </button>
             <button
               type="button"
@@ -116,7 +121,7 @@ export default function LoginPage() {
         )}
 
         <p className="muted" style={{ marginTop: 18 }}>
-          Admin: admin@inventoryone.local · Broker: broker@example.com
+          Demo accounts: broker@example.com · admin@inventoryone.local
         </p>
       </div>
     </div>

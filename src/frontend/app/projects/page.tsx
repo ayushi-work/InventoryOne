@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
@@ -7,6 +9,7 @@ import { fetchProjects, type Project } from "../../lib/api";
 
 export default function ProjectsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
@@ -14,7 +17,7 @@ export default function ProjectsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchProjects(session.token)
@@ -26,21 +29,26 @@ export default function ProjectsPage() {
         setError(err instanceof Error ? err.message : "Failed to load projects.");
         setState("error");
       });
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   if (state === "loading") return <div className="loading">Loading projects…</div>;
 
   return (
     <main className="container">
-      <h1 className="page-title">Active Projects</h1>
-      <p className="page-sub">
-        Live plot availability across all active projects. Green = available, amber = on hold, red =
-        sold.
-      </p>
+      <div className="page-eyebrow">INVENTORY / LIVE</div>
+      <h1 className="page-title">Find the right plot.</h1>
+      <p className="page-sub">Explore current inventory, check availability, and open a project to raise a booking request.</p>
 
       {state === "error" && <div className="error">{error}</div>}
 
-      <div className="legend" style={{ marginBottom: 16 }}>
+      <div className="inventory-summary">
+        <div><strong>{projects.length}</strong><span>Active projects</span></div>
+        <div><strong>{projects.reduce((sum, item) => sum + item.total_plots, 0)}</strong><span>Total plots</span></div>
+        <div><strong>{projects.reduce((sum, item) => sum + item.available, 0)}</strong><span>Available now</span></div>
+      </div>
+      <div className="section-heading">
+        <h2 className="section-title">Projects</h2>
+        <div className="legend">
         <span>
           <i className="dot" style={{ background: "#2e7d32" }} /> Available
         </span>
@@ -50,6 +58,7 @@ export default function ProjectsPage() {
         <span>
           <i className="dot" style={{ background: "#c0392b" }} /> Sold
         </span>
+        </div>
       </div>
 
       {projects.length === 0 && state === "ready" && (
@@ -61,20 +70,20 @@ export default function ProjectsPage() {
           const total = p.total_plots || 1;
           return (
             <Link href={`/projects/${p.id}`} key={p.id}>
-              <div className="card">
-                <h3>{p.name}</h3>
-                <p className="muted" style={{ margin: "0 0 6px" }}>
-                  {p.code} · {p.location}
-                </p>
-                <p className="muted" style={{ margin: 0 }}>
-                  {p.description}
-                </p>
+              <div className="card project-card">
+                <div className="project-card-top"><span>{p.code}</span><span>VIEW PROJECT ↗</span></div>
+                <div className="project-monogram" aria-hidden="true">{p.name.slice(0, 1)}</div>
+                <div className="project-card-copy">
+                  <h3>{p.name}</h3>
+                  <p className="project-location">⌁ {p.location}</p>
+                  <p className="muted">{p.description}</p>
+                </div>
                 <div className="bar">
                   <span className="a" style={{ width: `${(p.available / total) * 100}%` }} />
                   <span className="h" style={{ width: `${(p.on_hold / total) * 100}%` }} />
                   <span className="s" style={{ width: `${(p.sold / total) * 100}%` }} />
                 </div>
-                <div className="legend">
+                <div className="legend project-card-footer">
                   <span>{p.available} available</span>
                   <span>{p.on_hold} on hold</span>
                   <span>{p.sold} sold</span>

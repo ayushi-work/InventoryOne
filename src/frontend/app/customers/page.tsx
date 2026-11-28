@@ -1,11 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { createCustomer, fetchCustomers, formatDate, type Customer } from "../../lib/api";
 
 export default function CustomersPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -18,13 +21,13 @@ export default function CustomersPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchCustomers(session.token)
       .then(setCustomers)
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load customers."));
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
@@ -15,6 +17,7 @@ const KIND_CLASS: Record<string, string> = {
 
 export default function NotificationsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [items, setItems] = useState<Notification[]>([]);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [error, setError] = useState("");
@@ -23,7 +26,7 @@ export default function NotificationsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchNotifications(session.token, filter === "unread")
@@ -35,7 +38,7 @@ export default function NotificationsPage() {
         setError(err instanceof Error ? err.message : "Could not load notifications.");
         setState("ready");
       });
-  }, [session, loading, filter]);
+  }, [session, loading, filter, router]);
 
   async function markAllRead() {
     if (!session) return;

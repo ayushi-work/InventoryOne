@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import {
@@ -19,6 +21,7 @@ const STATUS_CLASS: Record<string, string> = {
 
 export default function SupportPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [company, setCompany] = useState<CompanyProfile | null>(null);
   const [subject, setSubject] = useState("");
@@ -31,7 +34,7 @@ export default function SupportPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchTickets(session.token)
@@ -40,7 +43,7 @@ export default function SupportPage() {
     fetchCompanyProfile(session.token)
       .then(setCompany)
       .catch(() => undefined);
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

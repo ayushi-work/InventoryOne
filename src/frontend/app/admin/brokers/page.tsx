@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../lib/auth";
 import {
@@ -12,6 +14,7 @@ import {
 
 export default function AdminBrokersPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [brokers, setBrokers] = useState<Broker[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -23,17 +26,17 @@ export default function AdminBrokersPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     if (session.role !== "admin") {
-      window.location.href = "/projects";
+      router.replace("/projects");
       return;
     }
     fetchAdminBrokers(session.token)
       .then(setBrokers)
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load brokers."));
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   async function setKyc(broker: Broker, kyc_status: string) {
     if (!session) return;

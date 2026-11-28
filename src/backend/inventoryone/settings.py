@@ -181,6 +181,13 @@ CELERY_ACCEPT_CONTENT = ['json']
 # Echo the OTP back in the API response instead of emailing it.
 OTP_DEBUG_MODE = env_bool('OTP_DEBUG_MODE', DEBUG)
 OTP_TTL_MINUTES = int(env('OTP_TTL_MINUTES', '5'))
+EMAIL_BACKEND = env('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = env('EMAIL_HOST', 'localhost')
+EMAIL_PORT = int(env('EMAIL_PORT', '25'))
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', False)
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', 'InventoryOne <no-reply@inventoryone.local>')
 
 # Firebase Cloud Messaging (optional).
 FCM_SERVER_KEY = env("FCM_SERVER_KEY", "")

@@ -1,8 +1,9 @@
-import random
+import secrets
 from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -54,8 +55,8 @@ class OTPCode(models.Model):
         cls.objects.filter(email=email).delete()
         return cls.objects.create(
             email=email,
-            code=f'{random.randint(0, 999999):06d}',
-            expires_at=timezone.now() + timedelta(minutes=5),
+            code=f'{secrets.randbelow(1000000):06d}',
+            expires_at=timezone.now() + timedelta(minutes=settings.OTP_TTL_MINUTES),
         )
 
 

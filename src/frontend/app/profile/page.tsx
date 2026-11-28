@@ -1,8 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import {
+  downloadDocument,
   fetchDocuments,
   fetchMe,
   updateMe,
@@ -24,6 +27,7 @@ const EMPTY = {
 
 export default function ProfilePage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [profile, setProfile] = useState<Broker | null>(null);
   const [form, setForm] = useState({ ...EMPTY });
   const [error, setError] = useState("");
@@ -36,18 +40,18 @@ export default function ProfilePage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchDocuments(session.token)
       .then(setDocs)
       .catch(() => undefined);
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchMe(session.token)
@@ -65,7 +69,7 @@ export default function ProfilePage() {
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load profile."));
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -115,6 +119,16 @@ export default function ProfilePage() {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function download(doc: Document) {
+    if (!session) return;
+    setError("");
+    try {
+      await downloadDocument(session.token, doc);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not download the file.");
     }
   }
 
@@ -240,9 +254,7 @@ export default function ProfilePage() {
             <ul style={{ paddingLeft: 18, margin: "0 0 14px" }}>
               {kycDocs.map((d) => (
                 <li key={d.id} style={{ marginBottom: 4 }}>
-                  <a href={d.download_url} target="_blank" rel="noreferrer">
-                    {d.title}
-                  </a>{" "}
+                  <button type="button" className="text-button" onClick={() => void download(d)}>{d.title}</button>{" "}
                   <span className="muted">({d.kind_display}, {d.size_kb} KB)</span>
                 </li>
               ))}

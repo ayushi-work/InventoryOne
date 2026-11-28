@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../../lib/auth";
@@ -42,6 +43,7 @@ function ProjectDetail() {
   const [selected, setSelected] = useState<Plot | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [createdBookingId, setCreatedBookingId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   // booking form state
@@ -81,7 +83,7 @@ function ProjectDetail() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     const id = params?.id;
@@ -92,7 +94,7 @@ function ProjectDetail() {
         setCustomers(custs);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load project."));
-  }, [session, loading, params?.id]);
+  }, [session, loading, params?.id, router]);
 
   async function submitBooking(e: React.FormEvent) {
     e.preventDefault();
@@ -112,13 +114,14 @@ function ProjectDetail() {
       }
       if (!targetCustomerId) throw new Error("Select or create a customer first.");
 
-      await createBooking(session.token, {
+      const created = await createBooking(session.token, {
         customer: targetCustomerId,
         plot: selected.id,
         token_amount: Number(tokenAmount),
         payment_mode: paymentMode,
       });
       setNotice(`Booking request raised for plot ${selected.plot_number}.`);
+      setCreatedBookingId(created.id);
       setSelected(null);
       setTokenAmount("");
       setNewName("");
@@ -178,15 +181,14 @@ function ProjectDetail() {
           />
         ) : (
           <div className="map-fallback">
-            <strong>{project.location}</strong>
-            <div style={{ marginTop: 6 }}>
-              Add <code>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> to show the interactive map.
-            </div>
+            <span className="location-symbol" aria-hidden="true">⌖</span>
+            <div><strong>{project.location || "Location available on request"}</strong><span>Explore the surrounding area and access routes.</span></div>
+            <a className="btn secondary small" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(project.location || project.name)}`} target="_blank" rel="noreferrer">Open map ↗</a>
           </div>
         )}
       </div>
 
-      {notice && <div className="ok">{notice}</div>}
+      {notice && <div className="ok" role="status">{notice} {createdBookingId && <Link className="journey-inline-link" href={`/bookings/${createdBookingId}`}>View booking journey →</Link>}</div>}
       {error && <div className="error">{error}</div>}
 
       <div className="stats">
@@ -229,7 +231,8 @@ function ProjectDetail() {
 
       <div className="plot-grid">
         {(project.plots ?? []).map((plot) => (
-          <div
+          <button
+            type="button"
             key={plot.id}
             className={`plot ${plot.status}${
               selected?.id === plot.id ? " selected" : ""
@@ -246,14 +249,15 @@ function ProjectDetail() {
             <div style={{ marginTop: 6 }}>
               <span className={`badge ${plot.status}`}>{plot.status.replace("_", " ")}</span>
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
       {selected && (
         <>
-          <div className="drawer-backdrop" onClick={() => setSelected(null)} />
-          <div className="drawer">
+          <button type="button" className="drawer-backdrop" aria-label="Close plot details" onClick={() => setSelected(null)} />
+          <div className="drawer" role="dialog" aria-modal="true" aria-label={`Plot ${selected.plot_number} details`}>
+            <button type="button" className="drawer-close" aria-label="Close plot details" onClick={() => setSelected(null)}>×</button>
             <h3>Plot {selected.plot_number}</h3>
             <p className="muted" style={{ marginTop: 0 }}>
               {project.name} · {project.code}
@@ -341,11 +345,13 @@ function ProjectDetail() {
                     <>
                       <input
                         placeholder="Full name"
+                        required
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
                       />
                       <input
                         placeholder="Phone"
+                        required
                         value={newPhone}
                         onChange={(e) => setNewPhone(e.target.value)}
                         style={{ marginTop: 8 }}

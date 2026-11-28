@@ -1,9 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import {
   deleteDocument,
+  downloadDocument,
   fetchDocuments,
   fetchProjects,
   formatDate,
@@ -22,6 +25,7 @@ const KYC_KINDS = [
 
 export default function DocumentsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [docs, setDocs] = useState<Document[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [kind, setKind] = useState("kyc_pan");
@@ -34,7 +38,7 @@ export default function DocumentsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchDocuments(session.token)
@@ -43,7 +47,7 @@ export default function DocumentsPage() {
     fetchProjects(session.token)
       .then(setProjects)
       .catch(() => undefined);
-  }, [session, loading]);
+  }, [session, loading, router]);
 
   async function upload(e: React.FormEvent) {
     e.preventDefault();
@@ -91,6 +95,16 @@ export default function DocumentsPage() {
       setDocs((prev) => prev.filter((d) => d.id !== id));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete the file.");
+    }
+  }
+
+  async function download(doc: Document) {
+    if (!session) return;
+    setError("");
+    try {
+      await downloadDocument(session.token, doc);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not download the file.");
     }
   }
 
@@ -190,9 +204,7 @@ export default function DocumentsPage() {
                       <td>{formatDate(d.created_at)}</td>
                       <td>
                         <div style={{ display: "flex", gap: 6 }}>
-                          <a className="btn small" href={d.download_url} target="_blank" rel="noreferrer">
-                            Open
-                          </a>
+                          <button className="btn small" type="button" onClick={() => void download(d)}>Download</button>
                           <button className="btn danger small" onClick={() => remove(d.id)}>
                             Delete
                           </button>
@@ -230,9 +242,7 @@ export default function DocumentsPage() {
                       <td>{d.size_kb} KB</td>
                       <td>{formatDate(d.created_at)}</td>
                       <td>
-                        <a className="btn small" href={d.download_url} target="_blank" rel="noreferrer">
-                          Download
-                        </a>
+                        <button className="btn small" type="button" onClick={() => void download(d)}>Download</button>
                       </td>
                     </tr>
                   ))}

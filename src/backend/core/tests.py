@@ -17,6 +17,7 @@ from .models import (
     Customer,
     Document,
     Notification,
+    OTPCode,
     Plot,
     Project,
     SupportTicket,
@@ -70,6 +71,24 @@ class AuthTests(TestCase):
     def test_otp_requires_email(self):
         res = self.client.post(reverse("request_otp"), {}, format="json")
         self.assertEqual(res.status_code, 400)
+
+    def test_otp_rejects_invalid_email(self):
+        res = self.client.post(reverse("request_otp"), {"email": "not-an-email"}, format="json")
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(OTPCode.objects.exists())
+
+    @override_settings(
+        OTP_DEBUG_MODE=False,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_otp_is_emailed_outside_demo_mode(self):
+        from django.core import mail
+
+        res = self.client.post(reverse("request_otp"), {"email": "new@example.com"}, format="json")
+        self.assertEqual(res.status_code, 200)
+        self.assertNotIn("dev_code", res.data)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(OTPCode.objects.get(email="new@example.com").code, mail.outbox[0].body)
 
 
 class ProjectTests(TestCase):
@@ -141,6 +160,20 @@ class BookingFlowTests(TestCase):
         res = self.client.post(reverse("bookings"), payload, format="json")
         self.assertIn(res.status_code, (400, 409), res.data)
 
+    def test_booking_rejects_another_brokers_customer(self):
+        other = make_user("other@example.com")
+        customer = Customer.objects.create(broker=other.broker, name="Other", phone="9")
+        res = self.client.post(
+            reverse("bookings"),
+            {"customer": customer.pk, "plot": self.plot.pk,
+             "token_amount": "100000", "payment_mode": "upi"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(Booking.objects.exists())
+        self.plot.refresh_from_db()
+        self.assertEqual(self.plot.status, Plot.STATUS_AVAILABLE)
+
     def test_booking_creates_a_notification(self):
         self.client.post(
             reverse("bookings"),
@@ -151,6 +184,46 @@ class BookingFlowTests(TestCase):
         self.assertTrue(
             Notification.objects.filter(broker=self.user.broker, kind=Notification.KIND_BOOKING).exists()
         )
+
+    def test_journey_tracks_booking_through_commission_release(self):
+        created = self.client.post(
+            reverse("bookings"),
+            {"customer": self.customer.pk, "plot": self.plot.pk,
+             "token_amount": "100000", "payment_mode": "upi"},
+            format="json",
+        )
+        url = reverse("booking_journey", args=[created.data["id"]])
+        pending = self.client.get(url)
+        self.assertEqual(pending.status_code, 200)
+        self.assertEqual(pending.data["booking"]["status"], "pending")
+        self.assertIsNone(pending.data["commission"])
+        self.assertEqual(pending.data["project"]["code"], "TST")
+        self.assertEqual(pending.data["customer"]["name"], "Cust")
+
+        admin = api_client_for(make_user("admin@example.com", staff=True))
+        self.assertEqual(admin.get(url).status_code, 200)
+        admin.post(reverse("admin_decide_booking", args=[created.data["id"]]),
+                   {"action": "approve"}, format="json")
+        approved = self.client.get(url)
+        self.assertEqual(approved.data["booking"]["plot_details"]["status"], "sold")
+        self.assertFalse(approved.data["commission"]["released"])
+
+        admin.post(reverse("admin_release_commission",
+                           args=[approved.data["commission"]["id"]]))
+        released = self.client.get(url)
+        self.assertTrue(released.data["commission"]["released"])
+        self.assertIsNotNone(released.data["commission"]["released_at"])
+
+    def test_journey_is_private_to_booking_broker(self):
+        created = self.client.post(
+            reverse("bookings"),
+            {"customer": self.customer.pk, "plot": self.plot.pk,
+             "token_amount": "100000", "payment_mode": "upi"},
+            format="json",
+        )
+        other = api_client_for(make_user("other@example.com"))
+        res = other.get(reverse("booking_journey", args=[created.data["id"]]))
+        self.assertEqual(res.status_code, 403)
 
 
 class AdminTests(TestCase):
@@ -342,6 +415,10 @@ class DocumentTests(TestCase):
         res = self.client.post(reverse("generate_price_list", args=[self.project.pk]))
         self.assertEqual(res.status_code, 201)
         self.assertEqual(Document.objects.filter(kind=Document.PRICE_LIST).count(), 1)
+        listed = self.client.get(reverse("document_list"))
+        self.assertEqual(listed.status_code, 200)
+        self.assertIn(res.data["id"], [item["id"] for item in listed.data])
+        self.assertTrue(listed.data[0]["download_url"].startswith("http"))
 
     def test_demand_letter_requires_approved_booking(self):
         res = self.client.post(reverse("generate_demand_letter", args=[self.booking.pk]))
@@ -352,6 +429,16 @@ class DocumentTests(TestCase):
         res = self.client.post(reverse("generate_demand_letter", args=[self.booking.pk]))
         self.assertEqual(res.status_code, 201)
         self.assertEqual(Document.objects.filter(kind=Document.DEMAND_LETTER).count(), 1)
+        journey = self.client.get(reverse("booking_journey", args=[self.booking.pk]))
+        self.assertIn(res.data["id"], [item["id"] for item in journey.data["documents"]])
+
+    def test_another_broker_cannot_generate_demand_letter(self):
+        self.booking.status = Booking.STATUS_APPROVED
+        self.booking.save(update_fields=["status"])
+        other = api_client_for(make_user("other@example.com"))
+        res = other.post(reverse("generate_demand_letter", args=[self.booking.pk]))
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(Document.objects.filter(kind=Document.DEMAND_LETTER).exists())
 
     def test_kyc_summary_is_downloadable(self):
         res = self.client.get(reverse("kyc_summary"))

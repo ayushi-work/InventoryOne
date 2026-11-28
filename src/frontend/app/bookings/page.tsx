@@ -1,10 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "../../lib/auth";
 import {
   fetchBookings,
+  downloadDocument,
   formatDate,
   formatMoney,
   generateDemandLetter,
@@ -13,6 +16,7 @@ import {
 
 export default function BookingsPage() {
   const { session, loading } = useAuth();
+  const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -22,7 +26,7 @@ export default function BookingsPage() {
   useEffect(() => {
     if (loading) return;
     if (!session) {
-      window.location.href = "/";
+      router.replace("/");
       return;
     }
     fetchBookings(session.token)
@@ -30,8 +34,11 @@ export default function BookingsPage() {
         setBookings(d);
         setState("ready");
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load bookings."));
-  }, [session, loading]);
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Failed to load bookings.");
+        setState("ready");
+      });
+  }, [session, loading, router]);
 
   if (state === "loading") return <div className="loading">Loading bookings…</div>;
 
@@ -42,8 +49,8 @@ export default function BookingsPage() {
     setBusy(booking.id);
     try {
       const doc = await generateDemandLetter(session.token, booking.id);
+      await downloadDocument(session.token, doc);
       setNotice(`Demand letter generated for plot ${booking.plot_details?.plot_number}.`);
-      window.open(doc.download_url, "_blank");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate the demand letter.");
     } finally {
@@ -84,9 +91,9 @@ export default function BookingsPage() {
             <tbody>
               {bookings.map((b) => (
                 <tr key={b.id}>
-                  <td>{b.id}</td>
+                  <td><Link className="table-link" href={`/bookings/${b.id}`}>BK-{String(b.id).padStart(5, "0")}</Link></td>
                   <td>
-                    <strong>{b.plot_details?.plot_number}</strong>
+                    <Link className="table-link" href={`/bookings/${b.id}`}>{b.plot_details?.plot_number}</Link>
                     <div className="muted">{b.plot_details?.size_sq_yds} sq yd</div>
                   </td>
                   <td>{b.customer_name}</td>
@@ -98,9 +105,10 @@ export default function BookingsPage() {
                   <td>{b.commission ? formatMoney(b.commission) : "—"}</td>
                   <td>{formatDate(b.created_at)}</td>
                   <td>
+                    <Link className="subtle-link" href={`/bookings/${b.id}`}>View journey ↗</Link>
                     {b.status === "approved" && (
                       <button
-                        className="btn small"
+                        className="btn small" style={{ marginLeft: 10 }}
                         disabled={busy === b.id}
                         onClick={() => void downloadDemandLetter(b)}
                       >
